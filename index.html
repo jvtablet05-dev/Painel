@@ -1035,7 +1035,7 @@ function renderSemCadastro(){
       <td>${gf(r,'Pavimento')||'—'}</td>
       <td>${gf(r,'Sala')||'—'}</td>
       <td style="font-family:var(--fm);font-size:11px;color:var(--muted);min-width:300px;white-space:normal;word-break:break-word">${desc||'—'}</td>
-      <td style="white-space:nowrap">${canAct?`<button class="btn btn-p" style="font-size:11px;margin-right:6px" onclick="abrirAtribuirNumero(${idx})">🔢 Atribuir nº</button><button class="btn" style="color:var(--danger);border-color:rgba(247,95,95,.3);font-size:11px" onclick="indeferirSemCadastro(${idx})">✕ Indeferir</button>`:'<span style="color:var(--muted)">—</span>'}</td>
+      <td style="white-space:nowrap">${canAct?`${userRole==='admin'?`<button class="btn btn-p" style="font-size:11px;margin-right:6px" onclick="abrirAtribuirNumero(${idx})">🔢 Atribuir nº</button>`:''}<button class="btn" style="color:var(--danger);border-color:rgba(247,95,95,.3);font-size:11px" onclick="indeferirSemCadastro(${idx})">✕ Indeferir</button>`:'<span style="color:var(--muted)">—</span>'}</td>
     </tr>`;
   }).join('');
 }
@@ -1080,6 +1080,7 @@ function nextMaxSS(){
   return String(max+1);
 }
 function abrirAtribuirNumero(idx){
+  if(userRole!=='admin'){showSyncToast('✕ Apenas o administrador pode atribuir números',false);return}
   const r=ALL[idx];if(!r)return;
   _numSSIdx=idx;
   document.getElementById('numSSMeta').textContent=
@@ -1114,6 +1115,7 @@ function validarNumeroSS(){
   btn.disabled=!ok;btn.style.opacity=ok?'1':'.45';btn.style.cursor=ok?'pointer':'not-allowed';
 }
 function confirmarAtribuirNumero(){
+  if(userRole!=='admin')return;
   const r=ALL[_numSSIdx];if(!r)return;
   const num=document.getElementById('numSSInput').value.trim();
   validarNumeroSS();

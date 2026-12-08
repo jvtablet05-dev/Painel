@@ -583,6 +583,24 @@ tr:hover td{background:rgba(255,255,255,.025)}
 </div>
 
 <!-- STATUS MODAL -->
+<!-- ATRIBUIR Nº A OS SEM CADASTRO -->
+<div class="modal-overlay" id="numSSOverlay" onclick="if(event.target===this)fecharAtribuirNumero()">
+  <div class="modal">
+    <h4>🔢 Atribuir número à OS</h4>
+    <div class="modal-meta" id="numSSMeta"></div>
+    <input class="fi" type="text" id="numSSInput" placeholder="Ex.: 29953 ou 0-5" autocomplete="off" oninput="validarNumeroSS()" onkeydown="if(event.key==='Enter')confirmarAtribuirNumero()">
+    <div id="numSSMsg" style="font-size:11px;font-family:var(--fm);margin-top:6px;min-height:16px"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn" style="font-size:11px" onclick="usarSugestaoSS('zero')">Sugerir <span id="sugZero"></span></button>
+      <button class="btn" style="font-size:11px" onclick="usarSugestaoSS('max')">Sugerir <span id="sugMax"></span> (maior + 1)</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="fecharAtribuirNumero()">Cancelar</button>
+      <button class="btn btn-p" id="numSSBtn" onclick="confirmarAtribuirNumero()">Atribuir</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
   <div class="modal">
     <h4 id="modalTitle">Alterar Status</h4>
@@ -995,7 +1013,7 @@ function pDate(s){
 
 function fmtDate(s){const d=pDate(s);if(!d||isNaN(d))return s||'—';return`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`}
 function fmtTs(iso){const d=new Date(iso);return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
-function hasValidOS(r){return/^\d/.test(String(gf(r,'SS')||'').trim())}
+function hasValidOS(r){const v=String(gf(r,'SS')||'').trim();return/^\d/.test(v)&&!/^0+$/.test(v)}
 function getInvalidOS(){return ALL.filter(r=>!hasValidOS(r))}
 
 function renderSemCadastro(){
@@ -1017,7 +1035,7 @@ function renderSemCadastro(){
       <td>${gf(r,'Pavimento')||'—'}</td>
       <td>${gf(r,'Sala')||'—'}</td>
       <td style="font-family:var(--fm);font-size:11px;color:var(--muted);min-width:300px;white-space:normal;word-break:break-word">${desc||'—'}</td>
-      <td>${canAct?`<button class="btn" style="color:var(--danger);border-color:rgba(247,95,95,.3);font-size:11px" onclick="indeferirSemCadastro(${idx})">✕ Indeferir</button>`:'<span style="color:var(--muted)">—</span>'}</td>
+      <td style="white-space:nowrap">${canAct?`<button class="btn btn-p" style="font-size:11px;margin-right:6px" onclick="abrirAtribuirNumero(${idx})">🔢 Atribuir nº</button><button class="btn" style="color:var(--danger);border-color:rgba(247,95,95,.3);font-size:11px" onclick="indeferirSemCadastro(${idx})">✕ Indeferir</button>`:'<span style="color:var(--muted)">—</span>'}</td>
     </tr>`;
   }).join('');
 }
@@ -1046,6 +1064,73 @@ function indeferirSemCadastro(idx){
     api(Object.fromEntries(params)).catch(()=>{});
   }
   showSyncToast('✔ Solicitação indeferida como '+novaSS,true);
+  buildDrop();apply();renderSemCadastro();updateSemCadBadge();
+}
+
+// ───────── ATRIBUIR Nº (sem cadastro) ─────────
+let _numSSIdx=null;
+function normSS(v){return String(v||'').trim().toUpperCase()}
+function ssEmUso(num,ignorarRec){
+  const n=normSS(num);
+  return ALL.some(r=>r!==ignorarRec&&normSS(gf(r,'SS'))===n);
+}
+function nextMaxSS(){
+  let max=0;
+  ALL.forEach(r=>{const v=gf(r,'SS').trim();if(/^\d+$/.test(v))max=Math.max(max,parseInt(v,10))});
+  return String(max+1);
+}
+function abrirAtribuirNumero(idx){
+  const r=ALL[idx];if(!r)return;
+  _numSSIdx=idx;
+  document.getElementById('numSSMeta').textContent=
+    (gf(r,'Solicitante')||'—')+' · '+(gf(r,'Edificação','Edificacao')||'—')+' · '+(gf(r,'Sala')||'—');
+  document.getElementById('sugZero').textContent=nextZeroSS();
+  document.getElementById('sugMax').textContent=nextMaxSS();
+  const inp=document.getElementById('numSSInput');
+  inp.value=nextZeroSS();
+  document.getElementById('numSSOverlay').classList.add('open');
+  validarNumeroSS();
+  setTimeout(()=>{inp.focus();inp.select()},50);
+}
+function fecharAtribuirNumero(){
+  document.getElementById('numSSOverlay').classList.remove('open');
+  _numSSIdx=null;
+}
+function usarSugestaoSS(tipo){
+  document.getElementById('numSSInput').value=tipo==='max'?nextMaxSS():nextZeroSS();
+  validarNumeroSS();
+}
+function validarNumeroSS(){
+  const v=document.getElementById('numSSInput').value.trim();
+  const msg=document.getElementById('numSSMsg'),btn=document.getElementById('numSSBtn');
+  const r=ALL[_numSSIdx];
+  let ok=false,txt='',cor='var(--muted)';
+  if(!v){txt='Digite um número.'}
+  else if(!/^\d+(-\d+)?$/.test(v)){txt='Use só números (ex.: 29953) ou o formato 0-5.';cor='var(--danger)'}
+  else if(/^0+$/.test(v)){txt='O número 0 não é válido.';cor='var(--danger)'}
+  else if(ssEmUso(v,r)){txt='✕ Esse número já existe na planilha.';cor='var(--danger)'}
+  else{ok=true;txt='✔ Número livre.';cor='var(--green)'}
+  msg.textContent=txt;msg.style.color=cor;
+  btn.disabled=!ok;btn.style.opacity=ok?'1':'.45';btn.style.cursor=ok?'pointer':'not-allowed';
+}
+function confirmarAtribuirNumero(){
+  const r=ALL[_numSSIdx];if(!r)return;
+  const num=document.getElementById('numSSInput').value.trim();
+  validarNumeroSS();
+  if(document.getElementById('numSSBtn').disabled)return;
+  // guarda os dados de busca ANTES de alterar o SS
+  const params={action:'atribuirSemCadastro',ss:num,solicitante:gf(r,'Solicitante'),edificacao:gf(r,'Edificação','Edificacao'),pavimento:gf(r,'Pavimento'),sala:gf(r,'Sala'),descricao:gf(r,'Descrição do serviço','Descricao do servico')};
+  const keys=Object.keys(r);
+  const ssKeyName=keys.find(k=>k.trim().toLowerCase()==='ss')||'SS';
+  r[ssKeyName]=num;
+  addLogEntry({type:'created',ss:num,sol:gf(r,'Solicitante'),edif:gf(r,'Edificação','Edificacao'),from:'sem cadastro',to:getEffectiveStatus(r),toLabel:'Nº atribuído: '+num});
+  fecharAtribuirNumero();
+  if(getSyncUrl()){
+    api(params).then(j=>{
+      if(j.result==='success')showSyncToast('✔ Número '+num+' gravado na planilha',true);
+      else{showSyncToast('✕ '+(j.message||'Não foi possível gravar'),false)}
+    }).catch(e=>showSyncToast('✕ '+e.message,false));
+  }
   buildDrop();apply();renderSemCadastro();updateSemCadBadge();
 }
 
